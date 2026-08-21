@@ -1,0 +1,8 @@
+{
+  "name": "Maple X Financial Client & Team Portal",
+  "description": "Secure business funding client portal and team underwriting administration platform for Maple X Financial.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

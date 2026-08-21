@@ -1,0 +1,189 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ============================================================
+    // HELPERS
+    // ============================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isKnownAdminEmail() {
+      return isSignedIn() && (
+        request.auth.token.email == 'admin@maplexfinancial.com' ||
+        request.auth.token.email == 'rtnmbennett007@gmail.com' ||
+        request.auth.token.email == 'dana.javier@maplexfinancial.com' ||
+        request.auth.token.email == 'luke.cowan@maplexfinancial.com' ||
+        request.auth.token.email == 'robert@maplexfinancial.com' ||
+        request.auth.token.email == 'steve@maplexfinancial.com'
+      );
+    }
+
+    function isKnownStaffEmail() {
+      return isSignedIn() && (
+        request.auth.token.email == 'staff@maplexfinancial.com' ||
+        request.auth.token.email == 'marcus.advisor@maplexfinancial.com'
+      );
+    }
+
+    function hasAccessDoc() {
+      return exists(/databases/$(database)/documents/access/$(request.auth.uid));
+    }
+
+    function myAccess() {
+      return get(/databases/$(database)/documents/access/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (isKnownAdminEmail() || (hasAccessDoc() && myAccess().role == 'admin'));
+    }
+
+    function isStaff() {
+      return isSignedIn() && (isKnownStaffEmail() || (hasAccessDoc() && myAccess().role == 'staff'));
+    }
+
+    function isAdminOrStaff() {
+      return isAdmin() || isStaff();
+    }
+
+    function isClient() {
+      return isSignedIn() && hasAccessDoc() && myAccess().role == 'client';
+    }
+
+    function myInternalUserId() {
+      return hasAccessDoc() ? myAccess().internalUserId : request.auth.uid;
+    }
+
+    function myApplicationId() {
+      return hasAccessDoc() ? myAccess().applicationId : '';
+    }
+
+    // A client is never allowed to touch the internal-only sections of their own application
+    // document (commission, funding strategy, underwriting, ownership/assignment) even though
+    // those fields currently live in the same document as their client-visible data.
+    function clientCannotTouchInternalFields() {
+      return request.resource.data.commissionRecord == resource.data.commissionRecord
+        && request.resource.data.fundingStrategy == resource.data.fundingStrategy
+        && request.resource.data.underwriting == resource.data.underwriting
+        && request.resource.data.ownershipNextStep == resource.data.ownershipNextStep;
+    }
+
+    // ============================================================
+    // access/{uid} — role lookup, keyed by real Firebase Auth UID
+    // ============================================================
+    match /access/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdminOrStaff());
+      allow create: if isSignedIn() && (request.auth.uid == uid || isAdminOrStaff());
+      allow update: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // ============================================================
+    // users/{userId} — internal profile records (doc id = internal id, not the Firebase uid)
+    // ============================================================
+    match /users/{userId} {
+      allow read: if isAdminOrStaff() || (isClient() && userId == myInternalUserId()) || (isSignedIn() && resource.data.authUid == request.auth.uid);
+      allow create: if isAdminOrStaff()
+        || (isSignedIn() && request.resource.data.authUid == request.auth.uid);
+      allow update: if isAdminOrStaff() || (isClient() && userId == myInternalUserId()) || (isSignedIn() && resource.data.authUid == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    // ============================================================
+    // applications/{appId}
+    // ============================================================
+    match /applications/{appId} {
+      allow read: if isAdminOrStaff() || (isClient() && resource.data.userId == myInternalUserId());
+
+      allow create: if isAdminOrStaff()
+        || (isClient() && request.resource.data.userId == myInternalUserId());
+
+      allow update: if isAdminOrStaff()
+        || (isClient() && resource.data.userId == myInternalUserId() && clientCannotTouchInternalFields());
+
+      allow delete: if isAdmin();
+    }
+
+    // ============================================================
+    // lender_applications/{id} — internal only, never visible to a client (per product spec)
+    // ============================================================
+    match /lender_applications/{id} {
+      allow read, write: if isAdminOrStaff();
+    }
+
+    // ============================================================
+    // lender_product_defaults/{id} — Products & Lenders default commission %, internal only
+    // ============================================================
+    match /lender_product_defaults/{id} {
+      allow read, write: if isAdminOrStaff();
+    }
+
+    // ============================================================
+    // tasks/{id} — internal only, never visible to a client (per product spec)
+    // ============================================================
+    match /tasks/{id} {
+      allow read, write: if isAdminOrStaff();
+    }
+
+    // ============================================================
+    // activity_records/{id} — internal only; the Client Portal doesn't use this feed
+    // ============================================================
+    match /activity_records/{id} {
+      allow read, write: if isAdminOrStaff();
+    }
+
+    // ============================================================
+    // documents/{id} — clients can read/upload only their own application's documents
+    // ============================================================
+    match /documents/{id} {
+      allow read: if isAdminOrStaff() || (isClient() && resource.data.applicationId == myApplicationId());
+
+      allow create: if isAdminOrStaff()
+        || (isClient()
+            && request.resource.data.applicationId == myApplicationId()
+            && request.resource.data.userId == myInternalUserId());
+
+      allow update: if isAdminOrStaff()
+        || (isClient() && resource.data.applicationId == myApplicationId());
+
+      allow delete: if isAdminOrStaff();
+    }
+
+    // ============================================================
+    // messages/{id} — client can read/send only within their own application's thread
+    // ============================================================
+    match /messages/{id} {
+      allow read: if isAdminOrStaff() || (isClient() && resource.data.applicationId == myApplicationId());
+
+      allow create: if isAdminOrStaff()
+        || (isClient()
+            && request.resource.data.applicationId == myApplicationId()
+            && request.resource.data.senderRole == 'client'
+            && request.resource.data.senderId == myInternalUserId());
+
+      allow update: if isAdminOrStaff() || (isClient() && resource.data.applicationId == myApplicationId());
+      allow delete: if isAdmin();
+    }
+
+    // ============================================================
+    // notification_board/{id} — staff-posted bulletins; client can only read their own
+    // ============================================================
+    match /notification_board/{id} {
+      allow read: if isAdminOrStaff() || (isClient() && resource.data.applicationId == myApplicationId());
+      allow write: if isAdminOrStaff();
+    }
+
+    // ============================================================
+    // notifications/{id} — client can read/mark-read only their own
+    // ============================================================
+    match /notifications/{id} {
+      allow read: if isAdminOrStaff() || (isClient() && resource.data.userId == myInternalUserId());
+      allow create: if isAdminOrStaff();
+      allow update: if isAdminOrStaff() || (isClient() && resource.data.userId == myInternalUserId());
+      allow delete: if isAdmin();
+    }
+
+    // Deny everything else by default (no catch-all "allow true" left anywhere).
+  }
+}

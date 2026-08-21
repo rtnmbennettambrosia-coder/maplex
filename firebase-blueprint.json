@@ -1,0 +1,78 @@
+{
+  "entities": {
+    "User": {
+      "collection": "users",
+      "fields": {
+        "email": { "type": "string" },
+        "role": { "type": "string" },
+        "firstName": { "type": "string" },
+        "lastName": { "type": "string" },
+        "phone": { "type": "string" },
+        "companyName": { "type": "string" },
+        "createdAt": { "type": "string" }
+      }
+    },
+    "Application": {
+      "collection": "applications",
+      "fields": {
+        "userId": { "type": "string" },
+        "appNumber": { "type": "string" },
+        "status": { "type": "string" },
+        "requestedAmount": { "type": "number" },
+        "productType": { "type": "string" },
+        "personal": { "type": "object" },
+        "business": { "type": "object" },
+        "financials": { "type": "object" },
+        "submittedAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      }
+    },
+    "DocumentRequest": {
+      "collection": "documents",
+      "fields": {
+        "applicationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string" },
+        "file": { "type": "object" },
+        "requestedAt": { "type": "string" }
+      }
+    },
+    "ChatMessage": {
+      "collection": "messages",
+      "fields": {
+        "applicationId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string" },
+        "text": { "type": "string" },
+        "attachment": { "type": "object" },
+        "timestamp": { "type": "string" },
+        "isRead": { "type": "boolean" }
+      }
+    },
+    "NotificationBoardEntry": {
+      "collection": "notification_board",
+      "fields": {
+        "applicationId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "priority": { "type": "string" },
+        "postedAt": { "type": "string" },
+        "postedBy": { "type": "string" }
+      }
+    },
+    "Notification": {
+      "collection": "notifications",
+      "fields": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      }
+    }
+  }
+}
